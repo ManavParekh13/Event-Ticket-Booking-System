@@ -1,6 +1,14 @@
 import type { RequestHandler } from 'express';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
+
+// A field that was not sent at all gets a plain message instead of Zod's type description.
+z.config({
+  customError: (issue) =>
+    issue.code === 'invalid_type' && issue.input === undefined
+      ? 'This field is required'
+      : undefined,
+});
 
 /** Turns Zod issues into `[{ field, message }]` for the VALIDATION_ERROR response. */
 export function toValidationError(error: z.ZodError): AppError {

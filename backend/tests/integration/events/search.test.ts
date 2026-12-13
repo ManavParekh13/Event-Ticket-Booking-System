@@ -158,6 +158,18 @@ describe('GET /api/events/search', () => {
     );
   });
 
+  it('treats % and _ in the search text literally instead of as wildcards', async () => {
+    await createEvent(prisma, {
+      code: 'PCT',
+      name: '100% Live',
+      startsAt: new Date('2027-05-01T00:00:00Z'),
+    });
+
+    expect(await codesFor({ q: '%' })).toEqual(['PCT']);
+    expect(await codesFor({ q: 'R_ck' })).toEqual([]);
+    expect(await codesFor({ venue: '%' })).toEqual([]);
+  });
+
   it('requires a signed-in user', async () => {
     expect((await request(app).get('/api/events/search')).status).toBe(401);
   });
