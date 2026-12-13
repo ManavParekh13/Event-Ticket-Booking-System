@@ -12,6 +12,8 @@ process.env.DATABASE_URL_DEV = process.env.DATABASE_URL;
 export default defineConfig({
   test: {
     environment: 'node',
+    // Integration test files share one PostgreSQL database, so run files one at a time.
+    fileParallelism: false,
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/helpers/global-setup.ts'],
     // Code under test reads DATABASE_URL; point it at the test database.
