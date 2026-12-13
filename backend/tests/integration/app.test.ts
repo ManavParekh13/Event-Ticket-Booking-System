@@ -39,6 +39,19 @@ describe('unknown routes', () => {
   });
 });
 
+describe('request bodies the JSON parser refuses', () => {
+  it('answer 413 PAYLOAD_TOO_LARGE for an oversized body instead of a server error', async () => {
+    const prisma = createPrismaClient(process.env.DATABASE_URL!);
+    const response = await request(buildTestApp(prisma))
+      .post('/api/auth/login')
+      .send({ email: 'ada@example.com', password: 'x'.repeat(200_000) });
+
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+    await prisma.$disconnect();
+  });
+});
+
 describe('response headers', () => {
   it('do not advertise the server framework', async () => {
     const prisma = createPrismaClient(process.env.DATABASE_URL!);

@@ -93,6 +93,15 @@ describe('POST /api/auth/register', () => {
     expect(await prisma.user.count()).toBe(0);
   });
 
+  it('says plainly which fields are missing', async () => {
+    const response = await register({ email: 'ada@example.com' });
+
+    expect(response.body.error.details).toEqual([
+      { field: 'name', message: 'This field is required' },
+      { field: 'password', message: 'This field is required' },
+    ]);
+  });
+
   it('rejects a body that is not valid JSON', async () => {
     const response = await request(app)
       .post('/api/auth/register')

@@ -191,6 +191,18 @@ describe('POST /api/events/:id/add-seats', () => {
     expect(response.body.event.seatsAvailable).toBe(5);
   });
 
+  it('refuses to raise an event above 1,000,000 seats, leaving it unchanged', async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { seatsAvailable: 999_990 } });
+
+    const response = await addSeats(admin, { seats: 11 });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.details).toEqual([
+      { field: 'seats', message: 'An event can have at most 1,000,000 seats available.' },
+    ]);
+    expect((await storedEvent())?.seatsAvailable).toBe(999_990);
+  });
+
   it.each([
     ['zero seats', { seats: 0 }],
     ['negative seats', { seats: -5 }],

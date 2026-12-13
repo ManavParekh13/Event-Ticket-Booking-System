@@ -92,6 +92,18 @@ describe('POST /api/events/:id/book', () => {
     expect(body.booking.totalPrice).toBe(0.3);
   });
 
+  it('handles the largest allowed booking total', async () => {
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { ticketPrice: '1000000.00', seatsAvailable: 1_000_000 },
+    });
+
+    const response = await book({ tickets: 1_000_000 });
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking.totalPrice).toBe(1_000_000_000_000);
+  });
+
   it.each([
     ['zero tickets', { tickets: 0 }],
     ['negative tickets', { tickets: -1 }],
