@@ -4,7 +4,7 @@ import { EventCategory } from '../../generated/prisma/enums.js';
 /** Upper bound for an event's available seats (keeps seat and total-price arithmetic in range). */
 export const MAX_SEATS = 1_000_000;
 
-const text = (max: number) => z.string().trim().min(1, 'Required').max(max);
+const text = (max: number) => z.string().trim().min(1, 'This field is required').max(max);
 
 // True when the number has at most two decimal places (tolerates binary float noise).
 const hasAtMostTwoDecimals = (value: number) =>
@@ -24,7 +24,12 @@ export const eventFields = {
   venue: text(200),
   category: z.string().trim().toUpperCase().pipe(z.enum(EventCategory)),
   startsAt: z.iso
-    .datetime({ offset: true, message: 'Use an ISO 8601 date-time with a time zone' })
+    .datetime({
+      offset: true,
+      // undefined defers to the global "This field is required" message for a missing field.
+      error: (issue) =>
+        issue.input === undefined ? undefined : 'Use an ISO 8601 date-time with a time zone',
+    })
     .transform((value) => new Date(value)),
   ticketPrice: z
     .number()
