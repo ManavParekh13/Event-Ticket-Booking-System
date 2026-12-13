@@ -65,7 +65,7 @@ model Booking {
   tickets     Int
   // Price per ticket when booked; later event price changes must not alter what was paid.
   unitPrice   Decimal       @map("unit_price") @db.Decimal(10, 2)
-  totalPrice  Decimal       @map("total_price") @db.Decimal(12, 2)
+  totalPrice  Decimal       @map("total_price") @db.Decimal(15, 2)
   status      BookingStatus @default(CONFIRMED)
   bookedAt    DateTime      @default(now()) @map("booked_at") @db.Timestamptz(3)
   cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(3)

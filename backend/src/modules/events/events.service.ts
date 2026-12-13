@@ -4,7 +4,12 @@ import type { Event } from '../../generated/prisma/client.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { isUuid } from '../../lib/uuid.js';
-import type { CreateEventInput, SearchEventsFilters, UpdateEventInput } from './events.schema.js';
+import {
+  MAX_SEATS,
+  type CreateEventInput,
+  type SearchEventsFilters,
+  type UpdateEventInput,
+} from './events.schema.js';
 import { assertStartsInFuture } from './events.rules.js';
 
 /** API representation: prices as plain numbers (DECIMAL(10,2) fits a double exactly enough). */
@@ -15,6 +20,9 @@ export function toEventResponse(event: Event) {
 const codeTaken = (code: string) =>
   new AppError(409, 'EVENT_CODE_TAKEN', `An event with code ${code} already exists.`);
 
+/** Prisma passes `contains` text into ILIKE unescaped, so % and _ would act as wildcards. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+
 export const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
 
 export function createEventsService({ prisma, clock }: { prisma: PrismaClient; clock: Clock }) {
@@ -24,8 +32,8 @@ export function createEventsService({ prisma, clock }: { prisma: PrismaClient; c
       where: {
         // Only upcoming events, even if the requested range starts in the past.
         startsAt: { gt: clock(), gte: from, lte: to },
-        name: q ? { contains: q, mode: 'insensitive' } : undefined,
-        venue: venue ? { contains: venue, mode: 'insensitive' } : undefined,
+        name: q ? { contains: escapeLike(q), mode: 'insensitive' } : undefined,
+        venue: venue ? { contains: escapeLike(venue), mode: 'insensitive' } : undefined,
         category,
         ticketPrice: { gte: minPrice, lte: maxPrice },
       },
@@ -82,20 +90,19 @@ export function createEventsService({ prisma, clock }: { prisma: PrismaClient; c
       }
     },
 
-    /** Atomic increment, so it is safe alongside concurrent bookings. */
+    /** Atomic, capped increment: safe alongside concurrent bookings and other admins. */
     async addSeats(id: string, seats: number) {
       if (!isUuid(id)) throw eventNotFound();
-      try {
-        return toEventResponse(
-          await prisma.event.update({
-            where: { id },
-            data: { seatsAvailable: { increment: seats } },
-          }),
-        );
-      } catch (error) {
-        if (isRecordNotFound(error)) throw eventNotFound();
-        throw error;
-      }
+      const [event] = await prisma.event.updateManyAndReturn({
+        where: { id, seatsAvailable: { lte: MAX_SEATS - seats } },
+        data: { seatsAvailable: { increment: seats } },
+      });
+      if (event) return toEventResponse(event);
+
+      if (!(await prisma.event.findUnique({ where: { id } }))) throw eventNotFound();
+      throw new AppError(400, 'VALIDATION_ERROR', 'The request is invalid.', [
+        { field: 'seats', message: 'An event can have at most 1,000,000 seats available.' },
+      ]);
     },
 
     /** The dashboard list: every upcoming event, i.e. a search without filters. */

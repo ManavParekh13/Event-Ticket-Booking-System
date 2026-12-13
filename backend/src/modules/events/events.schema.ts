@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { EventCategory } from '../../generated/prisma/enums.js';
 
+/** Upper bound for an event's available seats (keeps seat and total-price arithmetic in range). */
+export const MAX_SEATS = 1_000_000;
+
 const text = (max: number) => z.string().trim().min(1, 'Required').max(max);
 
 // True when the number has at most two decimal places (tolerates binary float noise).
@@ -28,7 +31,7 @@ export const eventFields = {
     .min(0, 'Price cannot be negative')
     .max(1_000_000)
     .refine(hasAtMostTwoDecimals, 'Price can have at most 2 decimal places'),
-  seatsAvailable: z.number().int('Seats must be a whole number').min(0).max(1_000_000),
+  seatsAvailable: z.number().int('Seats must be a whole number').min(0).max(MAX_SEATS),
 };
 
 export const createEventSchema = z.object(eventFields);
@@ -87,5 +90,5 @@ export const addSeatsSchema = z.object({
     .number()
     .int('Seats must be a whole number')
     .min(1, 'Add at least 1 seat')
-    .max(1_000_000),
+    .max(MAX_SEATS),
 });
