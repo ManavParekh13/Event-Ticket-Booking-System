@@ -1,0 +1,13 @@
+// Domain models (User, Event, Booking) are added test-first with the features that need them.
+// The connection URL lives in prisma.config.ts (Prisma 7).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Compiled output runs on plain Node, which needs .js import specifiers
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

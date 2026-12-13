@@ -1,0 +1,8 @@
+import type { Request, Response } from 'express';
+
+/** Answers unmatched routes in the API's JSON error shape instead of Express's HTML page. */
+export function notFound(req: Request, res: Response): void {
+  res.status(404).json({
+    error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.originalUrl} not found` },
+  });
+}
