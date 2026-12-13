@@ -1,8 +1,9 @@
 import type { PrismaClient } from '../../db/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
-import type { RegisterInput } from './auth.schema.js';
-import { hashPassword } from './password.js';
+import type { LoginInput, RegisterInput } from './auth.schema.js';
+import { hashPassword, verifyPassword } from './password.js';
+import type { TokenService } from './token.js';
 
 /** The only user fields that ever leave the API. */
 const publicUserFields = {
@@ -15,10 +16,16 @@ const publicUserFields = {
 
 export interface AuthServiceDependencies {
   prisma: PrismaClient;
+  tokens: TokenService;
   bcryptRounds: number;
 }
 
-export function createAuthService({ prisma, bcryptRounds }: AuthServiceDependencies) {
+export function createAuthService({ prisma, tokens, bcryptRounds }: AuthServiceDependencies) {
+  // Compared against when the email is unknown, so both failure paths take bcrypt time.
+  const dummyHash = hashPassword('timing-equaliser', bcryptRounds);
+  const invalidCredentials = () =>
+    new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+
   return {
     async register({ name, email, password }: RegisterInput) {
       const passwordHash = await hashPassword(password, bcryptRounds);
@@ -34,6 +41,18 @@ export function createAuthService({ prisma, bcryptRounds }: AuthServiceDependenc
         }
         throw error;
       }
+    },
+
+    async login({ email, password }: LoginInput) {
+      const user = await prisma.user.findUnique({ where: { email } });
+      const passwordMatches = await verifyPassword(
+        password,
+        user?.passwordHash ?? (await dummyHash),
+      );
+      if (!user || !passwordMatches) throw invalidCredentials();
+
+      const { passwordHash, ...publicUser } = user; // never send the hash
+      return { token: tokens.issue(user), user: publicUser };
     },
   };
 }

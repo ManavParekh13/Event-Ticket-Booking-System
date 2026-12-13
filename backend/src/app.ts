@@ -5,6 +5,7 @@ import { notFound } from './http/middleware/not-found.js';
 import type { Clock } from './lib/clock.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createTokenService } from './modules/auth/token.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 
 export interface AuthConfig {
@@ -23,8 +24,13 @@ export interface AppDependencies {
  * Composition root: builds the Express app from injected dependencies so tests can
  * supply their own database, clock and secrets.
  */
-export function createApp({ prisma, auth }: AppDependencies): Express {
-  const authService = createAuthService({ prisma, bcryptRounds: auth.bcryptRounds });
+export function createApp({ prisma, clock, auth }: AppDependencies): Express {
+  const tokens = createTokenService({
+    secret: auth.jwtSecret,
+    expiresInSeconds: auth.jwtExpiresInSeconds,
+    clock,
+  });
+  const authService = createAuthService({ prisma, tokens, bcryptRounds: auth.bcryptRounds });
 
   const app = express();
   app.use(express.json());
