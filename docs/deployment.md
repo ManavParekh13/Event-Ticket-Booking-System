@@ -11,7 +11,8 @@ browser ──► Vercel (static React build) ──────────┐
 
 ## 1. Database (Neon)
 
-1. Create a project and copy the **pooled** connection string (it ends in `?sslmode=require`).
+1. Create a project and copy the **direct** (not pooled) connection string, ending in
+   `?sslmode=require`: migrations take a lock that a transaction-mode pooler does not support.
 2. Nothing else: migrations run when the API starts.
 
 ## 2. API (Render)
