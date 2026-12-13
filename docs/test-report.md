@@ -24,12 +24,12 @@ Datasource "db": PostgreSQL database "ticketing_test", schema "public" at "local
 No pending migrations to apply.
 
  Test Files  18 passed (18)
-      Tests  223 passed (223)
-   Start at  17:20:01
-   Duration  15.79s (tests 50%, import 46%, worker 3%, transform 1%)
+      Tests  224 passed (224)
+   Start at  18:51:43
+   Duration  59.78s (import 50%, tests 45%, worker 3%, transform 1%)
 
-    Isolate  18 workers spawned · ~115ms startup each (spawn + environment, per file)
-             at least ~1.96s faster with isolate: false — reuses workers across files instead of one per file
+    Isolate  18 workers spawned · ~396ms startup each (spawn + environment, per file)
+             at least ~6.72s faster with isolate: false — reuses workers across files instead of one per file
 
  % Coverage report from v8
 -------------------|---------|----------|---------|---------|-------------------
@@ -41,7 +41,7 @@ All files          |   98.11 |    95.04 |     100 |   97.87 |
  src/modules/auth  |   98.18 |    91.66 |     100 |   98.03 |
   auth.service.ts  |   94.11 |     87.5 |     100 |   93.75 | 42
  ...modules/events |   96.93 |     92.5 |     100 |   96.38 |
-  ...ts.service.ts |   93.61 |    88.46 |     100 |   91.42 | 52,64,89
+  ...ts.service.ts |   93.61 |    88.46 |     100 |   91.42 | 60,72,97
 -------------------|---------|----------|---------|---------|-------------------
 
 =============================== Coverage summary ===============================
@@ -61,8 +61,8 @@ Lines        : 97.87% ( 276/282 )
 
  Test Files  5 passed (5)
       Tests  41 passed (41)
-   Start at  17:20:18
-   Duration  3.63s (environment 42%, tests 40%, setup 10%, import 5%, transform 2%, worker 1%)
+   Start at  18:52:47
+   Duration  11.33s (environment 50%, tests 27%, setup 13%, import 6%, transform 2%, worker 1%)
 
  % Coverage report from v8
 -------------------|---------|----------|---------|---------|-------------------
