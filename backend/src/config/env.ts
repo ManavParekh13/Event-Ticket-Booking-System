@@ -9,6 +9,19 @@ const envSchema = z
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(3600),
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+    // Proxies in front of the app (e.g. 1 on Render); 0 ignores X-Forwarded-For entirely.
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Browser origins allowed to call the API, comma-separated; empty means same-origin only.
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim().replace(/\/$/, ''))
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.url({ protocol: /^https?$/ }))),
   })
   .refine((env) => env.NODE_ENV === 'test' || env.BCRYPT_ROUNDS >= 10, {
     path: ['BCRYPT_ROUNDS'],

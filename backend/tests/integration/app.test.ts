@@ -61,3 +61,39 @@ describe('response headers', () => {
     await prisma.$disconnect();
   });
 });
+
+describe('cross-origin requests', () => {
+  const prisma = createPrismaClient(process.env.DATABASE_URL!);
+  afterAll(() => prisma.$disconnect());
+  const allowed = 'https://tickets.example.com';
+  const app = buildTestApp(prisma, { corsOrigins: [allowed] });
+
+  it('answer a preflight from an allowed origin with the methods and headers the client needs', async () => {
+    const response = await request(app)
+      .options('/api/events')
+      .set('Origin', allowed)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type');
+
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe(allowed);
+    expect(response.headers['access-control-allow-methods']).toContain('DELETE');
+    expect(response.headers['access-control-allow-headers']).toMatch(/authorization/i);
+  });
+
+  it('let an allowed origin read responses', async () => {
+    const response = await request(app).get('/api/health').set('Origin', allowed);
+
+    expect(response.headers['access-control-allow-origin']).toBe(allowed);
+    expect(response.headers.vary).toMatch(/origin/i);
+  });
+
+  it('give no cross-origin permission to any other origin', async () => {
+    const response = await request(app)
+      .options('/api/events')
+      .set('Origin', 'https://evil.example.com')
+      .set('Access-Control-Request-Method', 'POST');
+
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});

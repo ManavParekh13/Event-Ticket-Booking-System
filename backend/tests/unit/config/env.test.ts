@@ -15,7 +15,29 @@ describe('loadEnv', () => {
       JWT_SECRET: required.JWT_SECRET,
       JWT_EXPIRES_IN_SECONDS: 3600,
       BCRYPT_ROUNDS: 12,
+      TRUST_PROXY: 0,
+      CORS_ORIGINS: [],
     });
+  });
+
+  it('reads the proxy hop count and a comma-separated list of allowed browser origins', () => {
+    const env = loadEnv({
+      ...required,
+      TRUST_PROXY: '1',
+      CORS_ORIGINS: 'https://tickets.example.com, https://preview.example.com/',
+    });
+
+    expect(env.TRUST_PROXY).toBe(1);
+    expect(env.CORS_ORIGINS).toEqual([
+      'https://tickets.example.com',
+      'https://preview.example.com',
+    ]);
+  });
+
+  it('rejects an allowed origin that is not a URL', () => {
+    expect(() => loadEnv({ ...required, CORS_ORIGINS: 'tickets.example.com' })).toThrow(
+      /CORS_ORIGINS/,
+    );
   });
 
   it('parses numbers from their string form', () => {
