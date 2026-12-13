@@ -306,11 +306,13 @@ Latest run (2026-12-13), full output in [`docs/test-report.md`](docs/test-report
 
 | Suite    | Test files | Tests      | Statements | Branches | Functions | Lines  |
 | -------- | ---------- | ---------- | ---------- | -------- | --------- | ------ |
-| Backend  | 18         | 223 passed | 98.11%     | 95.04%   | 100%      | 97.87% |
+| Backend  | 18         | 224 passed | 98.11%     | 95.04%   | 100%      | 97.87% |
 | Frontend | 5          | 41 passed  | 94%        | 89.47%   | 94.15%    | 93.9%  |
 
 Backend coverage excludes the generated Prisma client and `server.ts` (process start-up).
-`npm run check` (Prettier, ESLint, TypeScript and all tests) passes.
+`npm run check` (Prettier, ESLint, TypeScript and all tests) passes locally and in CI:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs it on every push, with the backend
+tests against a PostgreSQL 17 service container, then builds both workspaces.
 
 ## 12. TDD approach
 
@@ -465,7 +467,7 @@ More in [`docs/screenshots/`](docs/screenshots/).
 - Pagination and an admin view of past events.
 - Short-lived access tokens with refresh tokens and revocation.
 - A shared rate-limit store (e.g. Redis) for multiple instances.
-- Browser end-to-end tests (e.g. Playwright) in CI, plus a CI workflow running `npm run check`.
+- Browser end-to-end tests (e.g. Playwright) in CI.
 - Seat holds with expiry for a checkout step, if payments were added.
 
 # My AI Usage
