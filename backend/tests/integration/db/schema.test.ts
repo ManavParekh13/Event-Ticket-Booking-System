@@ -1,33 +1,14 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPrismaClient } from '../../../src/db/prisma.js';
+import { describe, expect, it } from 'vitest';
+import { useTestDatabase } from '../../helpers/database.js';
+import {
+  createEvent as createEventIn,
+  createUser as createUserIn,
+} from '../../helpers/fixtures.js';
 
-const prisma = createPrismaClient(process.env.DATABASE_URL!);
+const prisma = useTestDatabase();
 
-beforeEach(async () => {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE bookings, events, users CASCADE');
-});
-
-afterAll(async () => {
-  await prisma.$disconnect();
-});
-
-function createUser(email = 'ada@example.com') {
-  return prisma.user.create({ data: { name: 'Ada', email, passwordHash: 'hash' } });
-}
-
-function createEvent(code = 'ROCK-2027') {
-  return prisma.event.create({
-    data: {
-      code,
-      name: 'Rock Night',
-      venue: 'Arena',
-      category: 'CONCERT',
-      startsAt: new Date('2027-06-01T18:30:00Z'),
-      ticketPrice: '49.99',
-      seatsAvailable: 100,
-    },
-  });
-}
+const createUser = (email = 'ada@example.com') => createUserIn(prisma, { email });
+const createEvent = (code = 'ROCK-2027') => createEventIn(prisma, { code });
 
 async function createBooking() {
   const [user, event] = await Promise.all([createUser(), createEvent()]);
@@ -61,16 +42,8 @@ describe('events', () => {
   });
 
   it('store the start time as an absolute instant, independent of the client time zone', async () => {
-    const event = await prisma.event.create({
-      data: {
-        code: 'TZ-1',
-        name: 'Talk',
-        venue: 'Hall',
-        category: 'CONFERENCE',
-        startsAt: new Date('2027-01-01T10:00:00+05:30'),
-        ticketPrice: '0',
-        seatsAvailable: 1,
-      },
+    const event = await createEventIn(prisma, {
+      startsAt: new Date('2027-01-01T10:00:00+05:30'),
     });
     expect(event.startsAt.toISOString()).toBe('2027-01-01T04:30:00.000Z');
   });
