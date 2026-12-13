@@ -31,8 +31,11 @@ npm install
 # 2. Configure the backend
 cp backend/.env.example backend/.env
 
-# 3. Start PostgreSQL (dev database `ticketing` and test database `ticketing_test` on port 5433)
+# 3. Start PostgreSQL (dev database `ticketing` and test database `ticketing_test` on port 5433),
+#    apply migrations and create the admin account (set JWT_SECRET and ADMIN_PASSWORD first)
 npm run db:up
+npx -w backend prisma migrate deploy
+npm run db:seed -w backend
 
 # 4. Run the API (http://localhost:4000) and the web app (http://localhost:5173) in two terminals
 npm run dev:backend
@@ -109,11 +112,33 @@ prompts/               raw AI chat history exports (see "My AI Usage")
 
 ## API
 
-_To be completed as endpoints are implemented._ Available now:
+All responses are JSON. Errors always look like
+`{ "error": { "code": "SOME_CODE", "message": "Readable text", "details"?: [...] } }`.
 
-| Method | Path          | Auth | Description                                                  |
-| ------ | ------------- | ---- | ------------------------------------------------------------ |
-| GET    | `/api/health` | none | `200 {status:"ok",database:"up"}` or `503` if the DB is down |
+| Method | Path                 | Auth | Body                        | Success                  | Errors                                                                              |
+| ------ | -------------------- | ---- | --------------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
+| GET    | `/api/health`        | none | -                           | `200 {status, database}` | `503` database down                                                                 |
+| POST   | `/api/auth/register` | none | `{ name, email, password }` | `201 { user }`           | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429` |
+| POST   | `/api/auth/login`    | none | `{ email, password }`       | `200 { token, user }`    | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`          |
+
+Protected endpoints take `Authorization: Bearer <token>` and answer `401 AUTH_REQUIRED`,
+`401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`, or `403 FORBIDDEN` for a missing role.
+
+## Authentication
+
+- **Passwords:** bcrypt, cost from `BCRYPT_ROUNDS` (default 12, at least 10 outside tests).
+  8 to 72 bytes; longer passwords are refused because bcrypt would silently ignore the rest.
+- **Tokens:** HS256 JWTs with `sub` = user id and a `role` claim, valid for
+  `JWT_EXPIRES_IN_SECONDS` (default 1 hour). Verification pins the algorithm and re-validates the
+  claims. `JWT_SECRET` must be at least 32 characters.
+- **Login failures** return the same 401 for an unknown email and a wrong password, and both take
+  bcrypt time, so accounts cannot be discovered through login.
+- **Rate limiting:** 20 login/registration attempts per IP per 15 minutes (in memory, per instance).
+- **Admins:** sign-up always creates `USER`s and ignores any `role` field. The admin account is
+  created by `npm run db:seed -w backend` from `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`;
+  if that email already exists, the user is promoted without changing their password.
+- **Accepted limitations:** tokens cannot be revoked before they expire, and a role change would
+  only apply after the current token expires (no endpoint changes roles).
 
 ## Data model
 
