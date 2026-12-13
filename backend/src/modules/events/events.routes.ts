@@ -14,6 +14,7 @@ export function createEventsRouter(events: EventsService, tokens: TokenService):
 
   router.use(authenticate(tokens));
   router.get('/', controller.list);
+  router.get('/search', controller.search);
   router.post('/', admin, validateBody(createEventSchema), controller.create);
 
   return router;

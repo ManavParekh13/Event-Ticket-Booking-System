@@ -1,4 +1,6 @@
 import type { RequestHandler } from 'express';
+import { parseOrThrow } from '../../http/middleware/validate.js';
+import { searchEventsSchema } from './events.schema.js';
 import type { EventsService } from './events.service.js';
 
 export function createEventsController(events: EventsService) {
@@ -10,5 +12,9 @@ export function createEventsController(events: EventsService) {
     res.json({ events: await events.listUpcoming() });
   };
 
-  return { create, list };
+  const search: RequestHandler = async (req, res) => {
+    res.json({ events: await events.search(parseOrThrow(searchEventsSchema, req.query)) });
+  };
+
+  return { create, list, search };
 }

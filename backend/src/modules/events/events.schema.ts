@@ -33,3 +33,34 @@ export const eventFields = {
 
 export const createEventSchema = z.object(eventFields);
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+
+/** Blank form fields arrive as empty strings; treat them as "no filter". */
+const optionalParam = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+const dateTimeParam = z.iso
+  .datetime({ offset: true, message: 'Use an ISO 8601 date-time with a time zone' })
+  .transform((value) => new Date(value));
+
+const priceParam = z.coerce.number('Price must be a number').min(0, 'Price cannot be negative');
+
+export const searchEventsSchema = z
+  .object({
+    q: optionalParam(z.string().trim().max(200)),
+    venue: optionalParam(z.string().trim().max(200)),
+    category: optionalParam(eventFields.category),
+    from: optionalParam(dateTimeParam),
+    to: optionalParam(dateTimeParam),
+    minPrice: optionalParam(priceParam),
+    maxPrice: optionalParam(priceParam),
+  })
+  .refine((f) => f.minPrice === undefined || f.maxPrice === undefined || f.minPrice <= f.maxPrice, {
+    path: ['minPrice'],
+    message: 'Minimum price cannot be above the maximum price',
+  })
+  .refine((f) => !f.from || !f.to || f.from <= f.to, {
+    path: ['from'],
+    message: 'The date range must end after it starts',
+  });
+
+export type SearchEventsFilters = z.infer<typeof searchEventsSchema>;
