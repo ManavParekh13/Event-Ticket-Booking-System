@@ -22,8 +22,8 @@ const validEvent = {
 let admin: string;
 let user: string;
 beforeEach(async () => {
-  admin = (await signedInAs(prisma, 'ADMIN')).authorization;
-  user = (await signedInAs(prisma, 'USER')).authorization;
+  admin = (await signedInAs(prisma, 'ADMIN', { clock: () => now })).authorization;
+  user = (await signedInAs(prisma, 'USER', { clock: () => now })).authorization;
 });
 
 const createAs = (authorization: string | undefined, body: unknown) => {
