@@ -6,6 +6,8 @@ import type { Clock } from './lib/clock.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createTokenService } from './modules/auth/token.js';
+import { createBookingsRouter } from './modules/bookings/bookings.routes.js';
+import { createBookingsService } from './modules/bookings/bookings.service.js';
 import { createEventsRouter } from './modules/events/events.routes.js';
 import { createEventsService } from './modules/events/events.service.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
@@ -37,6 +39,7 @@ export function createApp({ prisma, clock, auth }: AppDependencies): Express {
   const authService = createAuthService({ prisma, tokens, bcryptRounds: auth.bcryptRounds });
 
   const eventsService = createEventsService({ prisma, clock });
+  const bookingsService = createBookingsService({ prisma, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -44,6 +47,7 @@ export function createApp({ prisma, clock, auth }: AppDependencies): Express {
 
   app.use('/api/health', createHealthRouter(prisma));
   app.use('/api/auth', createAuthRouter(authService, auth.attemptsPerWindow));
+  app.use('/api', createBookingsRouter(bookingsService, tokens));
   app.use('/api/events', createEventsRouter(eventsService, tokens));
 
   app.use(notFound);

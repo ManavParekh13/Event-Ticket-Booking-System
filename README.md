@@ -126,6 +126,7 @@ All responses are JSON. Errors always look like
 | PUT    | `/api/events/:id`           | admin | any of `{ code, name, venue, category, startsAt, ticketPrice }`          | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`, `409 EVENT_CODE_TAKEN`                                |
 | DELETE | `/api/events/:id`           | admin | -                                                                        | `204`                                    | `404 EVENT_NOT_FOUND`, `409 EVENT_HAS_BOOKINGS`                                     |
 | POST   | `/api/events/:id/add-seats` | admin | `{ seats }` (whole number, at least 1)                                   | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`                                                        |
+| POST   | `/api/events/:id/book`      | user  | `{ tickets }` (whole number, at least 1)                                 | `201 { booking }`                        | `400`, `404 EVENT_NOT_FOUND`, `409 NOT_ENOUGH_SEATS` / `SOLD_OUT` / `EVENT_STARTED` |
 
 **Event rules**
 
@@ -142,6 +143,18 @@ All responses are JSON. Errors always look like
   `category` is exact, and the date and price ranges are inclusive. All filters combine with AND
   and run as a single database query.
 - An event with confirmed bookings cannot be deleted; its cancelled bookings are deleted with it.
+
+**Booking rules**
+
+- Any signed-in user (admins included) can book; the booking belongs to the user in the token.
+- `tickets` must be a whole number of at least 1 and at most the seats available; otherwise the
+  request is rejected and the seats do not change.
+- Events that have started (`startsAt <= now`) cannot be booked.
+- A booking stores the user, the event, the tickets, the ticket price at that moment
+  (`unitPrice`), `totalPrice = unitPrice x tickets` (exact decimal arithmetic), `bookedAt` and
+  status `CONFIRMED`.
+- Reserving seats and storing the booking happen in one transaction (see Concurrency).
+- The same user may book the same event more than once (each booking is separate).
 
 Protected endpoints take `Authorization: Bearer <token>` and answer `401 AUTH_REQUIRED`,
 `401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`, or `403 FORBIDDEN` for a missing role.
@@ -230,18 +243,17 @@ succeed), every check-and-change is a **single conditional statement**. When two
 hit the same row, the second waits for the first to commit and then re-checks its condition
 against the new value.
 
-| Operation           | How it stays correct                                                                                                                                                                                                                                                                         |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the seats come back.                                |
-| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                                                  |
-| Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                                                            |
-| Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                                                              |
-| Delete event        | One transaction: delete the event's cancelled bookings, then the event. A confirmed booking (even one committed a moment earlier) makes the `ON DELETE RESTRICT` foreign key reject the delete, so the transaction rolls back and the API answers 409. Confirmed bookings are never deleted. |
-| Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                                                             |
+| Operation           | How it stays correct                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the decrement rolls back (tested with a token whose account was deleted). Tested with 12 competing requests for 5 seats. |
+| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                                                                                                                       |
+| Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                                                                                                                                 |
+| Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                                                                                                                                   |
+| Delete event        | One transaction: delete the event's cancelled bookings, then the event. A confirmed booking (even one committed a moment earlier) makes the `ON DELETE RESTRICT` foreign key reject the delete, so the transaction rolls back and the API answers 409. Confirmed bookings are never deleted.                                                                      |
+| Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                                                                                                                                  |
 
-Seat reservation (`backend/src/modules/events/seat-inventory.ts`, tested with 20 concurrent
-requests for 5 seats), add seats, event create/update/delete and registration are implemented.
-The booking and cancellation rows describe the plan for the features still to be built.
+Everything except cancellation is implemented; the cancellation row describes the plan for that
+feature.
 
 ## Design decisions
 

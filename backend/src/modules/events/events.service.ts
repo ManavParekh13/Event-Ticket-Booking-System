@@ -1,9 +1,9 @@
-import { z } from 'zod';
 import { isForeignKeyViolation, isRecordNotFound, isUniqueViolation } from '../../db/errors.js';
 import type { PrismaClient } from '../../db/prisma.js';
 import type { Event } from '../../generated/prisma/client.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
+import { isUuid } from '../../lib/uuid.js';
 import type { CreateEventInput, SearchEventsFilters, UpdateEventInput } from './events.schema.js';
 import { assertStartsInFuture } from './events.rules.js';
 
@@ -15,10 +15,7 @@ export function toEventResponse(event: Event) {
 const codeTaken = (code: string) =>
   new AppError(409, 'EVENT_CODE_TAKEN', `An event with code ${code} already exists.`);
 
-const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
-
-/** Ids are UUIDs; anything else cannot exist, so it is a 404 rather than a database error. */
-const isUuid = (id: string) => z.uuid().safeParse(id).success;
+export const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
 
 export function createEventsService({ prisma, clock }: { prisma: PrismaClient; clock: Clock }) {
   /** All filters are optional and combined with AND; PostgreSQL does the filtering. */
