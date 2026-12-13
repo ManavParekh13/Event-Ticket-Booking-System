@@ -12,6 +12,7 @@ const app = createApp({
     jwtSecret: env.JWT_SECRET,
     jwtExpiresInSeconds: env.JWT_EXPIRES_IN_SECONDS,
     bcryptRounds: env.BCRYPT_ROUNDS,
+    attemptsPerWindow: 20,
   },
 });
 const server = app.listen(env.PORT, () => {

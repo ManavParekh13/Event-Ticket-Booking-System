@@ -12,6 +12,8 @@ export interface AuthConfig {
   jwtSecret: string;
   jwtExpiresInSeconds: number;
   bcryptRounds: number;
+  /** Login + registration attempts allowed per client IP every 15 minutes. */
+  attemptsPerWindow: number;
 }
 
 export interface AppDependencies {
@@ -33,10 +35,11 @@ export function createApp({ prisma, clock, auth }: AppDependencies): Express {
   const authService = createAuthService({ prisma, tokens, bcryptRounds: auth.bcryptRounds });
 
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json());
 
   app.use('/api/health', createHealthRouter(prisma));
-  app.use('/api/auth', createAuthRouter(authService));
+  app.use('/api/auth', createAuthRouter(authService, auth.attemptsPerWindow));
 
   app.use(notFound);
   app.use(errorHandler);
