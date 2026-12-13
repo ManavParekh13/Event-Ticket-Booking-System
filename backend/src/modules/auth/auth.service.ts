@@ -1,5 +1,5 @@
+import { isUniqueViolation } from '../../db/errors.js';
 import type { PrismaClient } from '../../db/prisma.js';
-import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { LoginInput, RegisterInput } from './auth.schema.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -36,7 +36,7 @@ export function createAuthService({ prisma, tokens, bcryptRounds }: AuthServiceD
         });
       } catch (error) {
         // The unique index decides, so two simultaneous sign-ups cannot both succeed.
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        if (isUniqueViolation(error)) {
           throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'This email is already registered.');
         }
         throw error;

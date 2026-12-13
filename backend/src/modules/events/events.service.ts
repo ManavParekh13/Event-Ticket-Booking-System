@@ -15,6 +15,22 @@ const codeTaken = (code: string) =>
   new AppError(409, 'EVENT_CODE_TAKEN', `An event with code ${code} already exists.`);
 
 export function createEventsService({ prisma, clock }: { prisma: PrismaClient; clock: Clock }) {
+  /** All filters are optional and combined with AND; PostgreSQL does the filtering. */
+  async function search({ q, venue, category, from, to, minPrice, maxPrice }: SearchEventsFilters) {
+    const events = await prisma.event.findMany({
+      where: {
+        // Only upcoming events, even if the requested range starts in the past.
+        startsAt: { gt: clock(), gte: from, lte: to },
+        name: q ? { contains: q, mode: 'insensitive' } : undefined,
+        venue: venue ? { contains: venue, mode: 'insensitive' } : undefined,
+        category,
+        ticketPrice: { gte: minPrice, lte: maxPrice },
+      },
+      orderBy: { startsAt: 'asc' },
+    });
+    return events.map(toEventResponse);
+  }
+
   return {
     async create(input: CreateEventInput) {
       assertStartsInFuture(input.startsAt, clock());
@@ -26,29 +42,9 @@ export function createEventsService({ prisma, clock }: { prisma: PrismaClient; c
       }
     },
 
-    async listUpcoming() {
-      const events = await prisma.event.findMany({
-        where: { startsAt: { gt: clock() } },
-        orderBy: { startsAt: 'asc' },
-      });
-      return events.map(toEventResponse);
-    },
-
-    /** All filters are optional and combined with AND; PostgreSQL does the filtering. */
-    async search({ q, venue, category, from, to, minPrice, maxPrice }: SearchEventsFilters) {
-      const events = await prisma.event.findMany({
-        where: {
-          // Only upcoming events, even if the requested range starts in the past.
-          startsAt: { gt: clock(), gte: from, lte: to },
-          name: q ? { contains: q, mode: 'insensitive' } : undefined,
-          venue: venue ? { contains: venue, mode: 'insensitive' } : undefined,
-          category,
-          ticketPrice: { gte: minPrice, lte: maxPrice },
-        },
-        orderBy: { startsAt: 'asc' },
-      });
-      return events.map(toEventResponse);
-    },
+    /** The dashboard list: every upcoming event, i.e. a search without filters. */
+    listUpcoming: () => search({}),
+    search,
   };
 }
 

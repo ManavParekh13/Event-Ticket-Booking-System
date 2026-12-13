@@ -22,9 +22,7 @@ export function parseOrThrow<T extends z.ZodType>(schema: T, input: unknown): z.
 export function validateBody(schema: z.ZodType): RequestHandler {
   return (req, _res, next) => {
     // Express 5 leaves req.body undefined when no body was sent.
-    const result = schema.safeParse(req.body ?? {});
-    if (!result.success) throw toValidationError(result.error);
-    req.body = result.data;
+    req.body = parseOrThrow(schema, req.body ?? {});
     next();
   };
 }
