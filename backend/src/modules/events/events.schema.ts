@@ -52,9 +52,10 @@ const dateTimeParam = z.iso
 
 const priceParam = z.coerce.number('Price must be a number').min(0, 'Price cannot be negative');
 
+// Strict: a misspelt filter is an error, not a silent "match everything".
 export const searchEventsSchema = z
-  .object({
-    q: optionalParam(z.string().trim().max(200)),
+  .strictObject({
+    name: optionalParam(z.string().trim().max(200)),
     venue: optionalParam(z.string().trim().max(200)),
     category: optionalParam(eventFields.category),
     from: optionalParam(dateTimeParam),

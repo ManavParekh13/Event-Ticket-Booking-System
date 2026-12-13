@@ -52,7 +52,7 @@ export interface EventInput {
 
 /** Search form values; empty strings mean "no filter" (the client drops them). */
 export interface SearchFilters {
-  q: string;
+  name: string;
   venue: string;
   category: string;
   from: string;

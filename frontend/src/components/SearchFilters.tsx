@@ -4,7 +4,7 @@ import { categoryLabel } from '../lib/format';
 import { Button, SelectField, TextField } from './ui';
 
 export const emptyFilters: Filters = {
-  q: '',
+  name: '',
   venue: '',
   category: '',
   from: '',
@@ -41,7 +41,12 @@ export function SearchFilters({
       onSubmit={handleSubmit}
       className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
     >
-      <TextField label="Event name" value={value.q} onChange={set('q')} placeholder="e.g. Rock" />
+      <TextField
+        label="Event name"
+        value={value.name}
+        onChange={set('name')}
+        placeholder="e.g. Rock"
+      />
       <TextField
         label="Venue"
         value={value.venue}
