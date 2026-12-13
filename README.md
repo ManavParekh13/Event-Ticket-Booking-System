@@ -115,18 +115,20 @@ prompts/               raw AI chat history exports (see "My AI Usage")
 All responses are JSON. Errors always look like
 `{ "error": { "code": "SOME_CODE", "message": "Readable text", "details"?: [...] } }`.
 
-| Method | Path                        | Auth  | Body                                                                     | Success                                  | Errors                                                                              |
-| ------ | --------------------------- | ----- | ------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| GET    | `/api/health`               | none  | -                                                                        | `200 {status, database}`                 | `503` database down                                                                 |
-| POST   | `/api/auth/register`        | none  | `{ name, email, password }`                                              | `201 { user }`                           | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429` |
-| POST   | `/api/auth/login`           | none  | `{ email, password }`                                                    | `200 { token, user }`                    | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`          |
-| GET    | `/api/events`               | user  | -                                                                        | `200 { events }` upcoming, soonest first | -                                                                                   |
-| GET    | `/api/events/search`        | user  | query: `q`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice`    | `200 { events }`                         | `400 VALIDATION_ERROR`                                                              |
-| POST   | `/api/events`               | admin | `{ code, name, venue, category, startsAt, ticketPrice, seatsAvailable }` | `201 { event }`                          | `400`, `409 EVENT_CODE_TAKEN`                                                       |
-| PUT    | `/api/events/:id`           | admin | any of `{ code, name, venue, category, startsAt, ticketPrice }`          | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`, `409 EVENT_CODE_TAKEN`                                |
-| DELETE | `/api/events/:id`           | admin | -                                                                        | `204`                                    | `404 EVENT_NOT_FOUND`, `409 EVENT_HAS_BOOKINGS`                                     |
-| POST   | `/api/events/:id/add-seats` | admin | `{ seats }` (whole number, at least 1)                                   | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`                                                        |
-| POST   | `/api/events/:id/book`      | user  | `{ tickets }` (whole number, at least 1)                                 | `201 { booking }`                        | `400`, `404 EVENT_NOT_FOUND`, `409 NOT_ENOUGH_SEATS` / `SOLD_OUT` / `EVENT_STARTED` |
+| Method | Path                        | Auth  | Body                                                                     | Success                                             | Errors                                                                                              |
+| ------ | --------------------------- | ----- | ------------------------------------------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`               | none  | -                                                                        | `200 {status, database}`                            | `503` database down                                                                                 |
+| POST   | `/api/auth/register`        | none  | `{ name, email, password }`                                              | `201 { user }`                                      | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429`                 |
+| POST   | `/api/auth/login`           | none  | `{ email, password }`                                                    | `200 { token, user }`                               | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`                          |
+| GET    | `/api/events`               | user  | -                                                                        | `200 { events }` upcoming, soonest first            | -                                                                                                   |
+| GET    | `/api/events/search`        | user  | query: `q`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice`    | `200 { events }`                                    | `400 VALIDATION_ERROR`                                                                              |
+| POST   | `/api/events`               | admin | `{ code, name, venue, category, startsAt, ticketPrice, seatsAvailable }` | `201 { event }`                                     | `400`, `409 EVENT_CODE_TAKEN`                                                                       |
+| PUT    | `/api/events/:id`           | admin | any of `{ code, name, venue, category, startsAt, ticketPrice }`          | `200 { event }`                                     | `400`, `404 EVENT_NOT_FOUND`, `409 EVENT_CODE_TAKEN`                                                |
+| DELETE | `/api/events/:id`           | admin | -                                                                        | `204`                                               | `404 EVENT_NOT_FOUND`, `409 EVENT_HAS_BOOKINGS`                                                     |
+| POST   | `/api/events/:id/add-seats` | admin | `{ seats }` (whole number, at least 1)                                   | `200 { event }`                                     | `400`, `404 EVENT_NOT_FOUND`                                                                        |
+| POST   | `/api/events/:id/book`      | user  | `{ tickets }` (whole number, at least 1)                                 | `201 { booking }`                                   | `400`, `404 EVENT_NOT_FOUND`, `409 NOT_ENOUGH_SEATS` / `SOLD_OUT` / `EVENT_STARTED`                 |
+| GET    | `/api/bookings/me`          | user  | -                                                                        | `200 { bookings }` newest first, cancelled included | -                                                                                                   |
+| POST   | `/api/bookings/:id/cancel`  | owner | -                                                                        | `200 { booking }`                                   | `403 NOT_BOOKING_OWNER`, `404 BOOKING_NOT_FOUND`, `409 BOOKING_ALREADY_CANCELLED` / `EVENT_STARTED` |
 
 **Event rules**
 
@@ -155,6 +157,15 @@ All responses are JSON. Errors always look like
   status `CONFIRMED`.
 - Reserving seats and storing the booking happen in one transaction (see Concurrency).
 - The same user may book the same event more than once (each booking is separate).
+
+**Cancellation rules**
+
+- Only the user who made a booking can cancel it (admins included: `403 NOT_BOOKING_OWNER`).
+- Only before the event starts (`startsAt > now`), and only once.
+- Cancelling sets status `CANCELLED` and `cancelledAt`, and returns the tickets to the event's
+  seats. The booking stays stored as history and still appears in `GET /api/bookings/me`.
+- Every booking in a response has `cancellable`, computed by the server with the same rule, so the
+  frontend never re-implements it.
 
 Protected endpoints take `Authorization: Bearer <token>` and answer `401 AUTH_REQUIRED`,
 `401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`, or `403 FORBIDDEN` for a missing role.
@@ -246,14 +257,13 @@ against the new value.
 | Operation           | How it stays correct                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the decrement rolls back (tested with a token whose account was deleted). Tested with 12 competing requests for 5 seats. |
-| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                                                                                                                       |
+| Cancel a booking    | One transaction: `UPDATE bookings SET status = 'CANCELLED', cancelled_at = now WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (and the event has not started) `RETURNING *`; only if a row changed are its tickets added back to the event. Tested with 5 simultaneous cancels of one booking: seats come back once.                                      |
 | Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                                                                                                                                 |
 | Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                                                                                                                                   |
 | Delete event        | One transaction: delete the event's cancelled bookings, then the event. A confirmed booking (even one committed a moment earlier) makes the `ON DELETE RESTRICT` foreign key reject the delete, so the transaction rolls back and the API answers 409. Confirmed bookings are never deleted.                                                                      |
 | Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                                                                                                                                  |
 
-Everything except cancellation is implemented; the cancellation row describes the plan for that
-feature.
+All rows above are implemented and covered by integration tests.
 
 ## Design decisions
 
