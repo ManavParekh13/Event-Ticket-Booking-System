@@ -212,7 +212,7 @@ All responses are JSON. Errors always look like
 | POST   | `/api/auth/register`        | none  | `{ name, email, password }`                                              | `201 { user }`                                      | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429`                 |
 | POST   | `/api/auth/login`           | none  | `{ email, password }`                                                    | `200 { token, user }`                               | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`                          |
 | GET    | `/api/events`               | user  | -                                                                        | `200 { events }` upcoming, soonest first            | -                                                                                                   |
-| GET    | `/api/events/search`        | user  | query: `q`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice`    | `200 { events }`                                    | `400 VALIDATION_ERROR`                                                                              |
+| GET    | `/api/events/search`        | user  | query: `name`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice` | `200 { events }`                                    | `400 VALIDATION_ERROR`                                                                              |
 | POST   | `/api/events`               | admin | `{ code, name, venue, category, startsAt, ticketPrice, seatsAvailable }` | `201 { event }`                                     | `400`, `409 EVENT_CODE_TAKEN`                                                                       |
 | PUT    | `/api/events/:id`           | admin | any of `{ code, name, venue, category, startsAt, ticketPrice }`          | `200 { event }`                                     | `400`, `404 EVENT_NOT_FOUND`, `409 EVENT_CODE_TAKEN`                                                |
 | DELETE | `/api/events/:id`           | admin | -                                                                        | `204`                                               | `404 EVENT_NOT_FOUND`, `409 EVENT_HAS_BOOKINGS`                                                     |
@@ -254,9 +254,9 @@ Protected endpoints take `Authorization: Bearer <token>` and answer `401 AUTH_RE
 - `PUT` changes only the fields sent and refuses `seatsAvailable`: seats change only through
   add-seats, bookings and cancellations.
 - "Upcoming" means the event has not started (`startsAt > now`). Search returns upcoming events
-  only; `q` matches part of the name and `venue` part of the venue (both case-insensitive),
+  only; `name` matches part of the name and `venue` part of the venue (both case-insensitive),
   `category` is exact, and the date and price ranges are inclusive. All filters combine with AND
-  and run as a single database query.
+  and run as a single database query. An unknown filter is a `400 VALIDATION_ERROR`, never ignored.
 - An event with confirmed bookings cannot be deleted; its cancelled bookings are deleted with it.
 
 **Booking rules**
