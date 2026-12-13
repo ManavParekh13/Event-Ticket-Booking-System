@@ -9,6 +9,10 @@ export default defineConfig([
   {
     files: ['**/*.{ts,tsx,mjs}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
+    rules: {
+      // Express recognises error handlers by arity, so `_next` must stay even when unused.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
   },
   {
     files: ['backend/**/*.ts', '*.mjs'],
