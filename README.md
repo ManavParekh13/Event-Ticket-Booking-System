@@ -115,11 +115,33 @@ prompts/               raw AI chat history exports (see "My AI Usage")
 All responses are JSON. Errors always look like
 `{ "error": { "code": "SOME_CODE", "message": "Readable text", "details"?: [...] } }`.
 
-| Method | Path                 | Auth | Body                        | Success                  | Errors                                                                              |
-| ------ | -------------------- | ---- | --------------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
-| GET    | `/api/health`        | none | -                           | `200 {status, database}` | `503` database down                                                                 |
-| POST   | `/api/auth/register` | none | `{ name, email, password }` | `201 { user }`           | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429` |
-| POST   | `/api/auth/login`    | none | `{ email, password }`       | `200 { token, user }`    | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`          |
+| Method | Path                        | Auth  | Body                                                                     | Success                                  | Errors                                                                              |
+| ------ | --------------------------- | ----- | ------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| GET    | `/api/health`               | none  | -                                                                        | `200 {status, database}`                 | `503` database down                                                                 |
+| POST   | `/api/auth/register`        | none  | `{ name, email, password }`                                              | `201 { user }`                           | `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `409 EMAIL_ALREADY_REGISTERED`, `429` |
+| POST   | `/api/auth/login`           | none  | `{ email, password }`                                                    | `200 { token, user }`                    | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 TOO_MANY_REQUESTS`          |
+| GET    | `/api/events`               | user  | -                                                                        | `200 { events }` upcoming, soonest first | -                                                                                   |
+| GET    | `/api/events/search`        | user  | query: `q`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice`    | `200 { events }`                         | `400 VALIDATION_ERROR`                                                              |
+| POST   | `/api/events`               | admin | `{ code, name, venue, category, startsAt, ticketPrice, seatsAvailable }` | `201 { event }`                          | `400`, `409 EVENT_CODE_TAKEN`                                                       |
+| PUT    | `/api/events/:id`           | admin | any of `{ code, name, venue, category, startsAt, ticketPrice }`          | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`, `409 EVENT_CODE_TAKEN`                                |
+| DELETE | `/api/events/:id`           | admin | -                                                                        | `204`                                    | `404 EVENT_NOT_FOUND`, `409 EVENT_HAS_BOOKINGS`                                     |
+| POST   | `/api/events/:id/add-seats` | admin | `{ seats }` (whole number, at least 1)                                   | `200 { event }`                          | `400`, `404 EVENT_NOT_FOUND`                                                        |
+
+**Event rules**
+
+- Every event endpoint needs a signed-in user; creating, updating, deleting and adding seats need
+  an admin (`403 FORBIDDEN` otherwise).
+- Codes are 1-30 letters, digits or hyphens, stored upper-case; uniqueness ignores case.
+- Categories: `CONCERT`, `CONFERENCE`, `SPORTS`, `THEATRE` (any case on input).
+- `startsAt` is an ISO 8601 date-time with a time zone and must be in the future when set.
+- Prices are numbers from 0 with at most 2 decimals; seats are whole numbers from 0.
+- `PUT` changes only the fields sent and refuses `seatsAvailable`: seats change only through
+  add-seats, bookings and cancellations.
+- "Upcoming" means the event has not started (`startsAt > now`). Search returns upcoming events
+  only; `q` matches part of the name and `venue` part of the venue (both case-insensitive),
+  `category` is exact, and the date and price ranges are inclusive. All filters combine with AND
+  and run as a single database query.
+- An event with confirmed bookings cannot be deleted; its cancelled bookings are deleted with it.
 
 Protected endpoints take `Authorization: Bearer <token>` and answer `401 AUTH_REQUIRED`,
 `401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`, or `403 FORBIDDEN` for a missing role.
@@ -208,18 +230,18 @@ succeed), every check-and-change is a **single conditional statement**. When two
 hit the same row, the second waits for the first to commit and then re-checks its condition
 against the new value.
 
-| Operation           | How it stays correct                                                                                                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the seats come back. |
-| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                   |
-| Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                             |
-| Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                               |
-| Delete event        | One transaction: refuse if confirmed bookings exist, delete cancelled ones, delete the event. A booking inserted meanwhile makes the foreign key reject the delete.                                                                                           |
-| Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                              |
+| Operation           | How it stays correct                                                                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the seats come back.                                |
+| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                                                  |
+| Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                                                            |
+| Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                                                              |
+| Delete event        | One transaction: delete the event's cancelled bookings, then the event. A confirmed booking (even one committed a moment earlier) makes the `ON DELETE RESTRICT` foreign key reject the delete, so the transaction rolls back and the API answers 409. Confirmed bookings are never deleted. |
+| Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                                                             |
 
-Seat reservation is implemented and tested (`backend/src/modules/events/seat-inventory.ts`),
-including 20 concurrent requests for 5 seats. The other rows describe the plan for the features
-still to be built.
+Seat reservation (`backend/src/modules/events/seat-inventory.ts`, tested with 20 concurrent
+requests for 5 seats), add seats, event create/update/delete and registration are implemented.
+The booking and cancellation rows describe the plan for the features still to be built.
 
 ## Design decisions
 
