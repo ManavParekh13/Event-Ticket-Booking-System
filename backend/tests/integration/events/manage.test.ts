@@ -155,7 +155,10 @@ describe('DELETE /api/events/:id', () => {
   });
 
   it.each([missingId, 'not-a-uuid'])('answers 404 for unknown event id %s', async (id) => {
-    expect((await remove(admin, id)).status).toBe(404);
+    const response = await remove(admin, id);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('EVENT_NOT_FOUND');
   });
 
   it('forbids non-admins (403) and anonymous callers (401)', async () => {
@@ -203,7 +206,10 @@ describe('POST /api/events/:id/add-seats', () => {
   });
 
   it.each([missingId, 'not-a-uuid'])('answers 404 for unknown event id %s', async (id) => {
-    expect((await addSeats(admin, { seats: 5 }, id)).status).toBe(404);
+    const response = await addSeats(admin, { seats: 5 }, id);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('EVENT_NOT_FOUND');
   });
 
   it('forbids non-admins (403) and anonymous callers (401)', async () => {
