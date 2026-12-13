@@ -4,6 +4,7 @@ import { useAuth } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { EventsPage } from './pages/EventsPage';
 import { LoginPage } from './pages/LoginPage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
 import { RegisterPage } from './pages/RegisterPage';
 
 /** Every page except login/registration needs a session (all event endpoints do). */
@@ -42,6 +43,7 @@ export default function App() {
         }
       >
         <Route index element={<EventsPage />} />
+        <Route path="bookings" element={<MyBookingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
