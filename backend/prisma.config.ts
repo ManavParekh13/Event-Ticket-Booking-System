@@ -9,7 +9,7 @@ try {
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  migrations: { path: 'prisma/migrations', seed: 'tsx prisma/seed.ts' },
   // `prisma generate` does not need a database, so a missing URL only fails commands that connect.
   datasource: { url: process.env.DATABASE_URL ?? '' },
 });
