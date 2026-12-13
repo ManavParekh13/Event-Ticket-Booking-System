@@ -24,6 +24,8 @@ describe('user journey', () => {
       seatsAvailable: 10,
     });
     await createEvent(prisma, { code: 'OTHER-1', name: 'Chess Open', category: 'SPORTS' });
+    // Same category as the target, so only the name filter can exclude it.
+    await createEvent(prisma, { code: 'OTHER-2', name: 'Rock Night', category: 'CONCERT' });
 
     const credentials = { email: 'ada@example.com', password: 'correct horse battery' };
     const registered = await request(app)
@@ -37,7 +39,7 @@ describe('user journey', () => {
 
     const listed = await request(app).get('/api/events').set('Authorization', auth);
     expect(listed.status).toBe(200);
-    expect(listed.body.events).toHaveLength(2);
+    expect(listed.body.events).toHaveLength(3);
 
     const found = await request(app)
       .get('/api/events/search')

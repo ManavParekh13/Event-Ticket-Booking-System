@@ -76,12 +76,12 @@ describe('GET /api/events/search', () => {
   });
 
   it('matches part of the name, ignoring case, and never returns past events', async () => {
-    expect(await codesFor({ q: 'ROCK' })).toEqual(['ROCK']);
-    expect(await codesFor({ q: 'conf' })).toEqual(['TECH']);
+    expect(await codesFor({ name: 'ROCK' })).toEqual(['ROCK']);
+    expect(await codesFor({ name: 'conf' })).toEqual(['TECH']);
   });
 
-  it('searches names only, not venues, with q', async () => {
-    expect(await codesFor({ q: 'arena' })).toEqual([]);
+  it('searches names only, not venues, with name', async () => {
+    expect(await codesFor({ name: 'arena' })).toEqual([]);
   });
 
   it('matches part of the venue, ignoring case', async () => {
@@ -121,7 +121,7 @@ describe('GET /api/events/search', () => {
   it('combines all filters with AND', async () => {
     expect(
       await codesFor({
-        q: 'night',
+        name: 'night',
         venue: 'city',
         category: 'CONCERT',
         from: '2027-02-01T00:00:00Z',
@@ -134,7 +134,7 @@ describe('GET /api/events/search', () => {
   });
 
   it('ignores empty parameters, as sent by a blank search form', async () => {
-    expect(await codesFor({ q: '', venue: '', category: '', minPrice: '' })).toHaveLength(4);
+    expect(await codesFor({ name: '', venue: '', category: '', minPrice: '' })).toHaveLength(4);
   });
 
   it.each([
@@ -165,9 +165,16 @@ describe('GET /api/events/search', () => {
       startsAt: new Date('2027-05-01T00:00:00Z'),
     });
 
-    expect(await codesFor({ q: '%' })).toEqual(['PCT']);
-    expect(await codesFor({ q: 'R_ck' })).toEqual([]);
+    expect(await codesFor({ name: '%' })).toEqual(['PCT']);
+    expect(await codesFor({ name: 'R_ck' })).toEqual([]);
     expect(await codesFor({ venue: '%' })).toEqual([]);
+  });
+
+  it('rejects an unknown filter instead of silently returning every event', async () => {
+    const response = await search({ q: 'rock' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('requires a signed-in user', async () => {

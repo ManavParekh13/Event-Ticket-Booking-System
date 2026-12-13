@@ -89,7 +89,7 @@ describe('searching', () => {
     );
     const query = requests.find((r) => r.path === '/api/events/search')!.query;
     expect(Object.fromEntries(query)).toMatchObject({
-      q: 'rock',
+      name: 'rock',
       venue: 'arena',
       category: 'CONCERT',
       minPrice: '10',
