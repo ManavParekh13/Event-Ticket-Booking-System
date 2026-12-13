@@ -9,7 +9,7 @@ function jsonResponse(status: number, body?: unknown) {
 }
 
 function setup(response: Response | Error, token: string | null = 'abc') {
-  const fetchMock = vi.fn(async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => {
     if (response instanceof Error) throw response;
     return response;
   });
@@ -61,7 +61,9 @@ describe('api client', () => {
       }),
     );
 
-    const error = await client.request('/api/auth/register', { method: 'POST' }).catch((e) => e);
+    const error = await client
+      .request('/api/auth/register', { method: 'POST' })
+      .catch((e: ApiError) => e);
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({
@@ -69,7 +71,7 @@ describe('api client', () => {
       code: 'VALIDATION_ERROR',
       message: 'The request is invalid.',
     });
-    expect(error.fieldErrors).toEqual({ email: 'Enter a valid email address' });
+    expect((error as ApiError).fieldErrors).toEqual({ email: 'Enter a valid email address' });
   });
 
   it('reports an unreachable server in plain words', async () => {
