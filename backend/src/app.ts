@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import type { PrismaClient } from './db/prisma.js';
+import { cors } from './http/middleware/cors.js';
 import { errorHandler } from './http/middleware/error-handler.js';
 import { notFound } from './http/middleware/not-found.js';
 import type { Clock } from './lib/clock.js';
@@ -24,13 +25,23 @@ export interface AppDependencies {
   prisma: PrismaClient;
   clock: Clock;
   auth: AuthConfig;
+  /** Number of proxies in front of the app, so rate limits see the real client IP. */
+  trustProxy?: number;
+  /** Browser origins allowed to call the API from another site. */
+  corsOrigins?: string[];
 }
 
 /**
  * Composition root: builds the Express app from injected dependencies so tests can
  * supply their own database, clock and secrets.
  */
-export function createApp({ prisma, clock, auth }: AppDependencies): Express {
+export function createApp({
+  prisma,
+  clock,
+  auth,
+  trustProxy = 0,
+  corsOrigins = [],
+}: AppDependencies): Express {
   const tokens = createTokenService({
     secret: auth.jwtSecret,
     expiresInSeconds: auth.jwtExpiresInSeconds,
@@ -43,6 +54,8 @@ export function createApp({ prisma, clock, auth }: AppDependencies): Express {
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
+  app.use(cors(corsOrigins));
   app.use(express.json());
 
   app.use('/api/health', createHealthRouter(prisma));

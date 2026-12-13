@@ -24,7 +24,7 @@ describe('loadEnv', () => {
     const env = loadEnv({
       ...required,
       TRUST_PROXY: '1',
-      CORS_ORIGINS: 'https://tickets.example.com, https://preview.example.com',
+      CORS_ORIGINS: 'https://tickets.example.com, https://preview.example.com/',
     });
 
     expect(env.TRUST_PROXY).toBe(1);

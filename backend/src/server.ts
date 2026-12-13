@@ -14,6 +14,8 @@ const app = createApp({
     bcryptRounds: env.BCRYPT_ROUNDS,
     attemptsPerWindow: 20,
   },
+  trustProxy: env.TRUST_PROXY,
+  corsOrigins: env.CORS_ORIGINS,
 });
 const server = app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
