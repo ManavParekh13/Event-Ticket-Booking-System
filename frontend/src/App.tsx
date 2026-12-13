@@ -1,10 +1,49 @@
-/** Application shell. Pages (auth, events, bookings, admin) are added feature by feature. */
+import type { ReactNode } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
+import { useAuth } from './auth/AuthContext';
+import { Layout } from './components/Layout';
+import { EventsPage } from './pages/EventsPage';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+
+/** Every page except login/registration needs a session (all event endpoints do). */
+function RequireAuth({ children }: { children: ReactNode }) {
+  return useAuth().user ? children : <Navigate to="/login" replace />;
+}
+
+function GuestOnly({ children }: { children: ReactNode }) {
+  return useAuth().user ? <Navigate to="/" replace /> : children;
+}
+
 export default function App() {
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white px-6 py-4">
-        <h1 className="text-xl font-semibold">Event Ticket Booking</h1>
-      </header>
-    </main>
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          <GuestOnly>
+            <LoginPage />
+          </GuestOnly>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <GuestOnly>
+            <RegisterPage />
+          </GuestOnly>
+        }
+      />
+      <Route
+        element={
+          <RequireAuth>
+            <Layout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<EventsPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
