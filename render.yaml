@@ -1,0 +1,35 @@
+# Render Blueprint for the API. Database: any hosted PostgreSQL (e.g. Neon); paste its
+# connection string as DATABASE_URL. See docs/deployment.md.
+services:
+  - type: web
+    name: event-ticket-booking-api
+    runtime: node
+    plan: free
+    # Dev dependencies are needed to compile TypeScript and run the Prisma CLI.
+    buildCommand: npm ci --include=dev && npm run build -w backend
+    # Apply pending migrations and ensure the admin account (both idempotent), then serve.
+    startCommand: npx -w backend prisma migrate deploy && npm run db:seed -w backend && npm start -w backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN_SECONDS
+        value: '3600'
+      - key: BCRYPT_ROUNDS
+        value: '12'
+      # Render puts one load balancer in front of the service.
+      - key: TRUST_PROXY
+        value: '1'
+      # The Vercel URL of the frontend, e.g. https://your-app.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_NAME
+        value: Administrator
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
