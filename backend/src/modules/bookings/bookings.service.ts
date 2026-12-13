@@ -6,14 +6,47 @@ import { AppError } from '../../lib/errors.js';
 import { isUuid } from '../../lib/uuid.js';
 import { eventNotFound, toEventResponse } from '../events/events.service.js';
 import { reserveSeats } from '../events/seat-inventory.js';
+import { isCancellable } from './bookings.rules.js';
 
-export function toBookingResponse(booking: Booking & { event: Event }) {
+/** `cancellable` is computed here so clients never re-implement the cancellation rule. */
+export function toBookingResponse(booking: Booking & { event: Event }, now: Date) {
   return {
     ...booking,
     unitPrice: booking.unitPrice.toNumber(),
     totalPrice: booking.totalPrice.toNumber(),
+    cancellable: isCancellable(booking.status, booking.event.startsAt, now),
     event: toEventResponse(booking.event),
   };
+}
+
+const bookingNotFound = () => new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+
+/** Called only after a cancellation changed nothing: re-reads the booking to say why. */
+async function notCancellableReason(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  userId: string,
+): Promise<AppError> {
+  const booking = await tx.booking.findUnique({
+    where: { id: bookingId },
+    include: { event: true },
+  });
+  if (!booking) return bookingNotFound();
+  if (booking.userId !== userId) {
+    return new AppError(
+      403,
+      'NOT_BOOKING_OWNER',
+      'Only the person who made a booking can cancel it.',
+    );
+  }
+  if (booking.status === 'CANCELLED') {
+    return new AppError(409, 'BOOKING_ALREADY_CANCELLED', 'This booking is already cancelled.');
+  }
+  return new AppError(
+    409,
+    'EVENT_STARTED',
+    'The event has started, so this booking can no longer be cancelled.',
+  );
 }
 
 /** Called only after a reservation failed: re-reads the event to tell the user why. */
@@ -61,7 +94,7 @@ export function createBookingsService({ prisma, clock }: { prisma: PrismaClient;
             include: { event: true },
           });
         });
-        return toBookingResponse(booking);
+        return toBookingResponse(booking, now);
       } catch (error) {
         // The event row is locked by the reservation, so the only reference that can be
         // missing is the user: their account was removed while their token is still valid.
@@ -74,6 +107,45 @@ export function createBookingsService({ prisma, clock }: { prisma: PrismaClient;
         }
         throw error;
       }
+    },
+
+    async listMine(userId: string) {
+      const bookings = await prisma.booking.findMany({
+        where: { userId },
+        include: { event: true },
+        orderBy: { bookedAt: 'desc' },
+      });
+      const now = clock();
+      return bookings.map((booking) => toBookingResponse(booking, now));
+    },
+
+    /**
+     * One transaction: a conditional UPDATE flips CONFIRMED -> CANCELLED only for the owner
+     * and only before the event starts; seats are returned only if that row changed. Two
+     * simultaneous cancels cannot both see CONFIRMED, so seats come back exactly once.
+     */
+    async cancel({ userId, bookingId }: { userId: string; bookingId: string }) {
+      if (!isUuid(bookingId)) throw bookingNotFound();
+      const now = clock();
+      const booking = await prisma.$transaction(async (tx) => {
+        const [cancelled] = await tx.booking.updateManyAndReturn({
+          where: {
+            id: bookingId,
+            userId,
+            status: 'CONFIRMED',
+            event: { startsAt: { gt: now } },
+          },
+          data: { status: 'CANCELLED', cancelledAt: now },
+        });
+        if (!cancelled) throw await notCancellableReason(tx, bookingId, userId);
+
+        await tx.event.update({
+          where: { id: cancelled.eventId },
+          data: { seatsAvailable: { increment: cancelled.tickets } },
+        });
+        return tx.booking.findUniqueOrThrow({ where: { id: bookingId }, include: { event: true } });
+      });
+      return toBookingResponse(booking, now);
     },
   };
 }

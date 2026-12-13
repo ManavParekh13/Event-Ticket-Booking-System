@@ -50,6 +50,7 @@ describe('POST /api/events/:id/book', () => {
       status: 'CONFIRMED',
       bookedAt: now.toISOString(),
       cancelledAt: null,
+      cancellable: true,
       event: expect.objectContaining({ id: eventId, code: 'ROCK-2027', name: 'Rock Night' }),
     });
   });

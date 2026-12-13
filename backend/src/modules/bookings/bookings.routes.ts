@@ -13,6 +13,8 @@ export function createBookingsRouter(bookings: BookingsService, tokens: TokenSer
   const router = Router();
 
   router.post('/events/:id/book', signedIn, validateBody(bookTicketsSchema), controller.book);
+  router.get('/bookings/me', signedIn, controller.listMine);
+  router.post('/bookings/:id/cancel', signedIn, controller.cancel);
 
   return router;
 }
