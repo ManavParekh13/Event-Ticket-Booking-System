@@ -64,3 +64,28 @@ export const searchEventsSchema = z
   });
 
 export type SearchEventsFilters = z.infer<typeof searchEventsSchema>;
+
+export const updateEventSchema = z
+  .object({
+    code: eventFields.code.optional(),
+    name: eventFields.name.optional(),
+    venue: eventFields.venue.optional(),
+    category: eventFields.category.optional(),
+    startsAt: eventFields.startsAt.optional(),
+    ticketPrice: eventFields.ticketPrice.optional(),
+    // Seats move only through add-seats, bookings and cancellations, keeping them consistent.
+    seatsAvailable: z.never('Seats cannot be changed here; use add-seats instead').optional(),
+  })
+  .refine((fields) => Object.values(fields).some((value) => value !== undefined), {
+    message: 'Provide at least one field to update',
+  });
+
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+
+export const addSeatsSchema = z.object({
+  seats: z
+    .number()
+    .int('Seats must be a whole number')
+    .min(1, 'Add at least 1 seat')
+    .max(1_000_000),
+});

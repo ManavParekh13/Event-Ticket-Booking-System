@@ -16,5 +16,18 @@ export function createEventsController(events: EventsService) {
     res.json({ events: await events.search(parseOrThrow(searchEventsSchema, req.query)) });
   };
 
-  return { create, list, search };
+  const update: RequestHandler<{ id: string }> = async (req, res) => {
+    res.json({ event: await events.update(req.params.id, req.body) });
+  };
+
+  const remove: RequestHandler<{ id: string }> = async (req, res) => {
+    await events.remove(req.params.id);
+    res.status(204).end();
+  };
+
+  const addSeats: RequestHandler<{ id: string }> = async (req, res) => {
+    res.json({ event: await events.addSeats(req.params.id, req.body.seats) });
+  };
+
+  return { create, list, search, update, remove, addSeats };
 }
