@@ -3,7 +3,8 @@ import type { PrismaClient } from '../../db/prisma.js';
 import type { Booking, Event, Prisma } from '../../generated/prisma/client.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
-import { eventNotFound, isUuid, toEventResponse } from '../events/events.service.js';
+import { isUuid } from '../../lib/uuid.js';
+import { eventNotFound, toEventResponse } from '../events/events.service.js';
 import { reserveSeats } from '../events/seat-inventory.js';
 
 export function toBookingResponse(booking: Booking & { event: Event }) {
