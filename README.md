@@ -115,6 +115,87 @@ _To be completed as endpoints are implemented._ Available now:
 | ------ | ------------- | ---- | ------------------------------------------------------------ |
 | GET    | `/api/health` | none | `200 {status:"ok",database:"up"}` or `503` if the DB is down |
 
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o{ bookings : makes
+  events ||--o{ bookings : "is booked by"
+  users {
+    uuid id PK
+    text name
+    text email UK "stored lower-case"
+    text password_hash
+    Role role "USER | ADMIN, default USER"
+    timestamptz created_at
+  }
+  events {
+    uuid id PK
+    text code UK "stored trimmed + upper-case"
+    text name
+    text venue
+    EventCategory category "CONCERT | CONFERENCE | SPORTS | THEATRE"
+    timestamptz starts_at
+    decimal ticket_price "10,2"
+    int seats_available
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  bookings {
+    uuid id PK
+    uuid user_id FK
+    uuid event_id FK
+    int tickets
+    decimal unit_price "price per ticket when booked"
+    decimal total_price "unit_price x tickets"
+    BookingStatus status "CONFIRMED | CANCELLED"
+    timestamptz booked_at
+    timestamptz cancelled_at "set only when cancelled"
+  }
+```
+
+- **Money** is `DECIMAL`, never floating point. A booking copies the ticket price at booking time
+  (`unit_price`), so later price changes do not alter what a customer paid.
+- **Time** is `timestamptz` (an absolute instant). "Started" means `starts_at <= now`.
+- **Admin** is a role on the user. New users are always `USER`.
+
+### Rules the database enforces
+
+Application validation gives friendly errors; these constraints guarantee the rules hold even if
+that validation has a bug or is bypassed. Each one has a test in `backend/tests/integration/db/`.
+
+| Constraint                                           | Rule                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| unique `events.code`, `events_code_normalized_check` | Event codes are unique, ignoring case and outer spaces   |
+| unique `users.email`, `users_email_lowercase_check`  | One account per email, ignoring case                     |
+| `events_seats_available_check` (`>= 0`)              | Seats available can never go negative (no overselling)   |
+| `events_ticket_price_check` (`>= 0`)                 | No negative prices                                       |
+| `bookings_tickets_check` (`>= 1`)                    | A booking has at least one ticket                        |
+| `bookings_total_price_check`                         | `total_price = unit_price * tickets`                     |
+| `bookings_cancellation_check`                        | `cancelled_at` is set exactly when status is `CANCELLED` |
+| foreign keys `ON DELETE RESTRICT`                    | Users and events with bookings cannot be deleted         |
+
+### Concurrency and transactions
+
+PostgreSQL runs at its default READ COMMITTED isolation. Instead of reading a value, checking it
+in application code and writing it back (which lets two requests read the same value and both
+succeed), every check-and-change is a **single conditional statement**. When two such statements
+hit the same row, the second waits for the first to commit and then re-checks its condition
+against the new value.
+
+| Operation           | How it stays correct                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Book tickets        | One transaction: `reserveSeats` (`UPDATE events SET seats_available = seats_available - n WHERE id = ? AND seats_available >= n AND starts_at > now RETURNING *`), then insert the booking with the returned price. If the insert fails, the seats come back. |
+| Cancel a booking    | One transaction: flip the status with `UPDATE bookings ... WHERE id = ? AND user_id = ? AND status = 'CONFIRMED'` (event not started), and only if one row changed, give the seats back. Two simultaneous cancels cannot both return seats.                   |
+| Add seats           | A single atomic increment; no transaction needed.                                                                                                                                                                                                             |
+| Create/update event | The unique index decides races on `code`; the loser gets a 409.                                                                                                                                                                                               |
+| Delete event        | One transaction: refuse if confirmed bookings exist, delete cancelled ones, delete the event. A booking inserted meanwhile makes the foreign key reject the delete.                                                                                           |
+| Register            | The unique index decides races on `email`; the loser gets a 409.                                                                                                                                                                                              |
+
+Seat reservation is implemented and tested (`backend/src/modules/events/seat-inventory.ts`),
+including 20 concurrent requests for 5 seats. The other rows describe the plan for the features
+still to be built.
+
 ## Design decisions
 
 _To be completed as decisions are implemented._
