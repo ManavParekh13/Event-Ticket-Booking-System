@@ -8,6 +8,8 @@ export const testAuthConfig = {
   jwtSecret: 'integration-test-secret-of-at-least-32-chars',
   jwtExpiresInSeconds: 3600,
   bcryptRounds: 4,
+  // High enough that ordinary tests never hit the limit; rate-limit tests lower it.
+  attemptsPerWindow: 1000,
 };
 
 /** The real application wired to the test database; override the clock to control time. */

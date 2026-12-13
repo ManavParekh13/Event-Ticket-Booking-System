@@ -38,3 +38,13 @@ describe('unknown routes', () => {
     });
   });
 });
+
+describe('response headers', () => {
+  it('do not advertise the server framework', async () => {
+    const prisma = createPrismaClient(process.env.DATABASE_URL!);
+    const response = await request(buildTestApp(prisma)).get('/api/health');
+
+    expect(response.headers['x-powered-by']).toBeUndefined();
+    await prisma.$disconnect();
+  });
+});
