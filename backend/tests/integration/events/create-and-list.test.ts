@@ -112,6 +112,22 @@ describe('POST /api/events', () => {
     expect(await prisma.event.count()).toBe(0);
   });
 
+  it('says plainly which fields are missing or blank', async () => {
+    const response = await createAs(admin, {
+      ...validEvent,
+      name: '  ',
+      startsAt: undefined,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([
+        { field: 'name', message: 'This field is required' },
+        { field: 'startsAt', message: 'This field is required' },
+      ]),
+    );
+  });
+
   it.each([
     ['in the past', '2026-12-31T23:59:59.000Z'],
     ['right now', now.toISOString()],
